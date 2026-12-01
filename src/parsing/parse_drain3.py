@@ -31,6 +31,9 @@ ETAT_DRAIN = RACINE / "models" / "drain3_state.bin"
 ENTETE = re.compile(
     r"^(?P<date>\d{6}) (?P<heure>\d{6}) (?P<pid>\d+) (?P<niveau>[A-Z]+) (?P<composant>\S+?): (?P<message>.*)$"
 )
+# Mots qui signalent un problème, même quand Drain3 les noie dans un template normal
+ALERTE = re.compile(r"exception|interrupted|error|fail|timeout|timed out|unexpected|reset by peer|cannot",
+                    re.IGNORECASE)
 BLOC = re.compile(r"blk_-?\d+")
 
 
@@ -61,7 +64,7 @@ def main():
     with open(ENTREE, encoding="utf-8", errors="replace") as f_in, \
          open(SORTIE / f"{nom}_structured.csv", "w", newline="", encoding="utf-8") as f_out:
         ecrivain = csv.writer(f_out)
-        ecrivain.writerow(["ligne", "date", "heure", "pid", "niveau", "composant", "bloc", "template_id"])
+        ecrivain.writerow(["ligne", "date", "heure", "pid", "niveau", "composant", "bloc", "template_id", "alerte"])
         for n_lignes, ligne in enumerate(f_in, start=1):
             m = ENTETE.match(ligne.rstrip("\r\n"))
             if not m:
@@ -69,8 +72,9 @@ def main():
                 continue
             resultat = miner.add_log_message(m["message"])
             bloc = BLOC.search(m["message"])
+            alerte = 1 if ALERTE.search(m["message"]) else 0
             ecrivain.writerow([n_lignes, m["date"], m["heure"], m["pid"], m["niveau"],
-                               m["composant"], bloc.group(0) if bloc else "", resultat["cluster_id"]])
+                               m["composant"], bloc.group(0) if bloc else "", resultat["cluster_id"], alerte])
     duree = time.perf_counter() - debut
     miner.save_state("fin du parsing")
 
