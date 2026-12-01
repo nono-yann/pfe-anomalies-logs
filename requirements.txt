@@ -4,3 +4,4 @@ matplotlib==3.11.2
 ipykernel==7.4.0
 drain3==0.9.11
 pyarrow==26.0.1
+confluent-kafka==2.16.2
