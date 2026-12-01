@@ -55,13 +55,17 @@ services:
       retries: 15
 
   spark-master:
-    image: apache/spark:3.5.3
+    build: ./spark
+    image: pfe-spark:3.5.3
     container_name: spark-master
-    command: >
-      /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+    hostname: spark-master
+    command: bash -c "spark-class org.apache.spark.deploy.master.Master"
     ports:
       - "${SPARK_MASTER_PORT}:7077"
       - "${SPARK_UI_PORT}:8080"
+      - "4040:4040"
+    volumes:
+      - ..:/app
     healthcheck:
       test: ["CMD-SHELL", "curl -s http://localhost:8080 | grep -q 'Spark Master' || exit 1"]
       interval: 10s
@@ -69,13 +73,15 @@ services:
       retries: 10
 
   spark-worker:
-    image: apache/spark:3.5.3
+    build: ./spark
+    image: pfe-spark:3.5.3
     container_name: spark-worker
-    command: >
-      /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    command: bash -c "spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077"
     environment:
       SPARK_WORKER_MEMORY: 2g
       SPARK_WORKER_CORES: 2
+    volumes:
+      - ..:/app
     depends_on:
       spark-master:
         condition: service_healthy
