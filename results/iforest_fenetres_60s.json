@@ -1,0 +1,34 @@
+{
+  "n_lignes + n_warn": {
+    "precision": 0.1196,
+    "rappel": 0.1465,
+    "f1": 0.1317,
+    "taux_faux_positifs": 0.016,
+    "roc_auc": 0.338,
+    "pr_auc": 0.126,
+    "vrais_positifs": 246,
+    "faux_positifs": 1811,
+    "faux_negatifs": 1433,
+    "vrais_negatifs": 111523,
+    "delai_median_s": 120.0,
+    "delai_90pct_s": 4500.0,
+    "delai_max_s": 4860.0,
+    "seuil": 0.6302
+  },
+  "3 indicateurs": {
+    "precision": 0.2046,
+    "rappel": 0.5878,
+    "f1": 0.3035,
+    "taux_faux_positifs": 0.0339,
+    "roc_auc": 0.6602,
+    "pr_auc": 0.1455,
+    "vrais_positifs": 987,
+    "faux_positifs": 3838,
+    "faux_negatifs": 692,
+    "vrais_negatifs": 109496,
+    "delai_median_s": 60.0,
+    "delai_90pct_s": 120.0,
+    "delai_max_s": 4860.0,
+    "seuil": 0.5857
+  }
+}
