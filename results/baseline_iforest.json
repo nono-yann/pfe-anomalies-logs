@@ -1,0 +1,30 @@
+{
+  "auto": {
+    "precision": 0.3644,
+    "rappel": 0.9136,
+    "f1": 0.521,
+    "taux_faux_positifs": 0.0236,
+    "roc_auc": 0.9425,
+    "pr_auc": 0.7655,
+    "vrais_positifs": 1534,
+    "faux_positifs": 2676,
+    "faux_negatifs": 145,
+    "vrais_negatifs": 110658,
+    "duree_entrainement_s": 0.75,
+    "latence_par_bloc_ms": 0.0035
+  },
+  "taux_observe": {
+    "precision": 0.3079,
+    "rappel": 0.7082,
+    "f1": 0.4292,
+    "taux_faux_positifs": 0.0236,
+    "roc_auc": 0.9425,
+    "pr_auc": 0.7655,
+    "vrais_positifs": 1189,
+    "faux_positifs": 2673,
+    "faux_negatifs": 490,
+    "vrais_negatifs": 110661,
+    "duree_entrainement_s": 2.0,
+    "latence_par_bloc_ms": 0.0029
+  }
+}
