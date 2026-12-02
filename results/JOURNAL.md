@@ -215,6 +215,48 @@ reste une amélioration possible pour réduire le délai.
 
 ---
 
+## E11 - Conformité du streaming au batch (02/12/2026)
+
+- **Scripts** : `src/streaming/stream_detection.py` (pipeline Kafka -> Spark Structured Streaming),
+  `src/detection/exporter_modele_sessions.py` (export du modèle), `src/detection/comparer_streaming_batch.py`
+- **Résultats** : `results/modele_streaming.json`, `results/e11_streaming_vs_batch.json`
+- **Modèle exporté** : celui de E10 (sessions de 5 min, n_lignes + n_warn + n_alertes cumulés, seuil 0,5785),
+  réentraîné DANS l'image Spark (scikit-learn 1.5.2, contre 1.9.1 sur le PC) pour éviter toute incompatibilité de
+  sérialisation. Test reproduit à l'identique : précision 0,983, rappel 0,844, F1 0,908, PR-AUC 0,952.
+- **Pipeline** : 300 000 premières lignes de HDFS.log -> topic `logs-hdfs` (3 partitions, clé = bloc) -> Spark :
+  découpage de l'en-tête, nettoyage des fins de ligne CRLF, marqueurs WARN et alerte, état par bloc
+  (`applyInPandasWithState`), timeout en temps des événements (watermark de 1 min), jugement après 5 min
+  d'inactivité, cumul entre sessions, oubli du bloc 24 h après sa dernière ligne.
+- **Protocole** : les mêmes 300 000 lignes rejouées en batch avec `jugements()` de E10 et le même modèle ;
+  comparaison session par session, en excluant les 3 dernières minutes que le watermark ne peut pas atteindre.
+
+| Contrôle | Batch | Streaming |
+|---|---|---|
+| Sessions jugées | 19 808 | 19 808 |
+| Sessions d'un seul côté | 0 | 0 |
+| Doublons | - | 0 |
+| Cumuls identiques | 100 % | |
+| Décisions identiques | 100 % | |
+| Écart de score maximal | 0,0 | |
+| Blocs signalés | 339 | 339 (339 en commun) |
+
+- **Déterminisme** : deux exécutions successives donnent les mêmes jugements, batch par batch.
+- **Débit** : environ 20 000 lignes en 13 à 16 s par micro-batch (2 cœurs, 2 Go), soit environ 1 500 lignes/s,
+  contre environ 80 lignes/s produites par le cluster HDFS d'origine (11,2 M lignes en 39 h) : environ 19 fois le
+  débit réel.
+- **Pour information, comparaison aux étiquettes** (blocs de la période d'ENTRAÎNEMENT, fenêtre de 35 min) :
+  précision 0,997 (338 vrais positifs, 1 faux positif), rappel 0,416. Le rappel est limité par la fenêtre
+  d'observation : la plupart des blocs n'ont eu qu'une session jugée (hypothèse à vérifier sur une fenêtre plus longue).
+
+**Lecture** : le passage au temps réel ne modifie en rien la détection. Les performances de E10 sont donc celles du
+pipeline streaming. Profils d'alerte observés : « 4 lignes + 1 alerte » (score 0,650), alors que « 4 lignes » seules
+(0,569) et « 20 lignes + 2 alertes » (0,515) ne déclenchent pas d'alerte : c'est la COMBINAISON qui est anormale.
+Le profil « 2 lignes » tombe exactement sur le seuil (0,57848) : sa détection est sensible au choix du seuil.
+Un mot inquiétant ne suffit pas : le template 35 (« Got exception while serving », 356 207 lignes) est une
+opération de lecture courante, présente dans des blocs normaux.
+
+---
+
 ## Précautions pour le rapport
 
 1. Le seuil de E7 est calibré avec les étiquettes de la période de validation : méthode non supervisée pour

@@ -196,9 +196,13 @@ jugements = (
 )
 
 
+SORTIE_JUGEMENTS = "/app/results/streaming/jugements"
+
+
 def afficher(df, id_batch):
-    """Sortie de test : un résumé par micro-batch et les premières anomalies."""
+    """Enregistre les jugements du micro-batch (pour E11) et affiche un résumé."""
     df.persist()
+    df.withColumn("id_batch", F.lit(id_batch)).write.mode("append").parquet(SORTIE_JUGEMENTS)
     n, n_anom = df.count(), df.filter("anomalie").count()
     n_nouv = df.filter("premiere_alerte").count()
     print(f"\n=== Batch {id_batch} : {n} jugements, {n_anom} anomalies dont {n_nouv} nouveaux blocs signalés")

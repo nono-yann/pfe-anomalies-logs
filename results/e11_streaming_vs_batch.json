@@ -1,0 +1,28 @@
+{
+  "lignes": 300000,
+  "horizon_marge_s": 120,
+  "sessions_batch": 19808,
+  "sessions_streaming": 19808,
+  "doublons_streaming": 0,
+  "sessions_communes": 19808,
+  "seulement_batch": 0,
+  "seulement_streaming": 0,
+  "cumuls_identiques_pct": 100.0,
+  "decisions_identiques_pct": 100.0,
+  "ecart_score_max": 0.0,
+  "blocs_signales_batch": 339,
+  "blocs_signales_streaming": 339,
+  "blocs_signales_communs": 339,
+  "etiquettes_periode_entrainement": {
+    "precision": 0.997,
+    "rappel": 0.416,
+    "f1": 0.587,
+    "taux_faux_positifs": 0.0,
+    "roc_auc": 0.749,
+    "pr_auc": 0.491,
+    "vrais_positifs": 338.0,
+    "faux_positifs": 1.0,
+    "faux_negatifs": 475.0,
+    "vrais_negatifs": 17194.0
+  }
+}
