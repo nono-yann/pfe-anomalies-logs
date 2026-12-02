@@ -142,6 +142,79 @@ un nombre de lignes inhabituel, qui signale une anomalie (une première interpr�
 
 ---
 
+## E9 - Détection par fenêtres de temps fixes : option B (02/12/2026)
+
+- **Scripts** : `src/features/build_window_features.py`, `src/detection/iforest_fenetres.py`
+- **Résultats** : `results/iforest_fenetres_<taille>.json`
+- **Principe** : features (n_lignes, n_warn, n_alertes) calculées par couple (bloc, fenêtre), sur le temps écrit dans
+  les logs. Un bloc est signalé dès qu'une de ses fenêtres dépasse le seuil. Découpage des blocs 60/20/20, seuil choisi
+  sur la validation. Délai = de la première fenêtre du bloc à la fin de la fenêtre qui déclenche l'alerte.
+- Fenêtres de 60 s : 2 893 324 couples (bloc, fenêtre), 5 fenêtres par bloc en moyenne (médiane 4, max 21).
+
+| Fenêtre | Features | Précision | Rappel | F1 | ROC-AUC | PR-AUC | Délai médian |
+|---|---|---|---|---|---|---|---|
+| 60 s | n_lignes + n_warn | 0,120 | 0,147 | 0,132 | 0,338 | 0,126 | 2 min |
+| 60 s | 3 indicateurs | 0,205 | 0,588 | 0,304 | 0,660 | 0,146 | 1 min |
+| 5 min | n_lignes + n_warn | 0,174 | 0,268 | 0,211 | 0,860 | 0,117 | 5 min |
+| 5 min | 3 indicateurs | 0,170 | 0,270 | 0,209 | 0,879 | 0,124 | 5 min |
+| 30 min | n_lignes + n_warn | 0,189 | 0,960 | 0,315 | 0,949 | 0,178 | 30 min |
+| 30 min | 3 indicateurs | 0,189 | 0,961 | 0,315 | 0,956 | 0,195 | 30 min |
+| 1 h | n_lignes + n_warn | 0,796 | 0,149 | 0,251 | 0,956 | 0,253 | 1 h |
+| 1 h | 3 indicateurs | 0,598 | 0,057 | 0,103 | 0,957 | 0,198 | 1 h |
+
+**Vérification : nombre total de lignes par bloc**
+
+| | Min | 25 % | Médiane | 75 % | Écart-type |
+|---|---|---|---|---|---|
+| Normaux | 13 | 19 | 19 | 20 | 4,8 |
+| Anomalies | 2 | 4 | 20 | 26 | 12,4 |
+
+**Lecture** : échec de l'approche par fenêtres fixes sur HDFS. Un bloc normal a une signature très régulière sur
+l'ensemble de son cycle de vie (19 à 20 lignes) : c'est le signal le plus fort du jeu de données. Une fenêtre de temps
+ne voit qu'un morceau de ce cycle, qui ressemble à un bloc interrompu. La ROC-AUC remonte avec la taille de fenêtre,
+mais la PR-AUC reste au plus à 0,25 (contre 0,91 sur le bloc entier) : même une heure ne suffit pas, car le cycle de
+vie d'un bloc s'étale parfois sur plusieurs heures (suppression tardive). Le seuil choisi sur la validation se
+transpose mal au test pour les grandes fenêtres. Avec 60 s, la ROC-AUC de 0,34 (pire que le hasard) indique un
+classement inversé : les blocs normaux ont plus de fenêtres, donc plus de chances qu'une d'elles paraisse anormale.
+
+---
+
+## E10 - Détection par sessions d'inactivité : option A (02/12/2026)
+
+- **Script** : `src/detection/iforest_sessions.py` - **Résultats** : `results/iforest_sessions.json`
+- **Principe** : les lignes de chaque bloc sont rejouées dans l'ordre du temps. Quand le bloc ne reçoit plus de ligne
+  pendant X, il est jugé sur le CUMUL de ses indicateurs depuis le début, X après sa dernière ligne. Il est rejugé si
+  d'autres lignes arrivent plus tard. Bloc signalé dès qu'un jugement dépasse le seuil. Découpage 60/20/20, seuil
+  choisi sur la validation.
+- **Contrôle** : avec un délai illimité (un seul jugement, à la fin du bloc), F1 = 0,9395, contre 0,9405 en E7 :
+  la simulation est validée.
+
+| Délai X | Sessions par bloc | Blocs en 1 session | Features | Précision | Rappel | F1 | ROC-AUC | PR-AUC | Délai médian | Délai 90 % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 5 min | 2,56 | 20,6 % | n_lignes + n_warn | 0,812 | 0,939 | 0,871 | 0,999 | 0,951 | 5,1 min | 47,5 min |
+| 5 min | 2,56 | 20,6 % | 3 indicateurs | 0,983 | 0,844 | 0,908 | 0,999 | 0,952 | 5,1 min | 78,4 min |
+| 30 min | 2,30 | 29,6 % | n_lignes + n_warn | 0,814 | 0,938 | 0,872 | 0,998 | 0,952 | 30,1 min | 72,5 min |
+| 30 min | 2,30 | 29,6 % | 3 indicateurs | 0,983 | 0,939 | 0,960 | 1,000 | 0,980 | 30,1 min | 103,7 min |
+| 1 h | 2,11 | 39,3 % | n_lignes + n_warn | 0,985 | 0,938 | 0,961 | 0,998 | 0,971 | 60,1 min | 134,2 min |
+| 1 h | 2,11 | 39,3 % | 3 indicateurs | 0,816 | 0,942 | 0,874 | 0,998 | 0,924 | 60,1 min | 133,8 min |
+| 3 h | 1,51 | 58,6 % | n_lignes + n_warn | 0,985 | 0,938 | 0,961 | 0,998 | 0,975 | 180,1 min | 254,3 min |
+| 3 h | 1,51 | 58,6 % | 3 indicateurs | 0,985 | 0,941 | 0,963 | 0,998 | 0,979 | 180,1 min | 254,3 min |
+| illimité | 1,00 | 100 % | n_lignes + n_warn | 0,997 | 0,889 | 0,940 | 0,964 | 0,911 | (non réaliste) | |
+| illimité | 1,00 | 100 % | 3 indicateurs | 0,996 | 0,855 | 0,920 | 0,964 | 0,891 | (non réaliste) | |
+
+**Lecture** : l'option A surpasse nettement l'option B (PR-AUC 0,95 avec 5 minutes d'inactivité, contre 0,25 au mieux
+pour B), et fait même mieux que le jugement du bloc entier (PR-AUC 0,95 à 0,98 contre 0,91). Explication : une session
+se termine quand le bloc se tait, donc aux frontières naturelles de son cycle de vie (création et réplication, puis
+suppression plus tard). Chaque phase a une signature régulière pour un bloc normal, et le cumul ajoute les phases une à
+une. La segmentation par inactivité respecte la structure des événements, la segmentation par horloge la détruit.
+
+**Décision d'architecture** : option A pour le MVP, avec un délai d'inactivité de 5 minutes et 3 indicateurs
+(F1 = 0,91, précision 0,98, alerte médiane en 5 minutes). Le délai X reste un paramètre réglable : 30 minutes donnent
+F1 = 0,96, avec une alerte plus tardive. Une alerte rapide par fenêtre sur les signaux de présence (WARN, exceptions)
+reste une amélioration possible pour réduire le délai.
+
+---
+
 ## Précautions pour le rapport
 
 1. Le seuil de E7 est calibré avec les étiquettes de la période de validation : méthode non supervisée pour
