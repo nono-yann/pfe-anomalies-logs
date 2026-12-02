@@ -1,0 +1,54 @@
+{
+  "brut + seuil auto": {
+    "precision": 0.3644,
+    "rappel": 0.9136,
+    "f1": 0.521,
+    "taux_faux_positifs": 0.0236,
+    "roc_auc": 0.9425,
+    "pr_auc": 0.7635,
+    "vrais_positifs": 1534,
+    "faux_positifs": 2676,
+    "faux_negatifs": 145,
+    "vrais_negatifs": 110658
+  },
+  "brut + seuil validation": {
+    "precision": 0.3519,
+    "rappel": 0.8654,
+    "f1": 0.5003,
+    "taux_faux_positifs": 0.0236,
+    "roc_auc": 0.9425,
+    "pr_auc": 0.7635,
+    "vrais_positifs": 1453,
+    "faux_positifs": 2676,
+    "faux_negatifs": 226,
+    "vrais_negatifs": 110658,
+    "seuil": 0.5169,
+    "f1_sur_validation": 0.8249
+  },
+  "log + seuil auto": {
+    "precision": 0.0219,
+    "rappel": 0.9136,
+    "f1": 0.0428,
+    "taux_faux_positifs": 0.6044,
+    "roc_auc": 0.9424,
+    "pr_auc": 0.7459,
+    "vrais_positifs": 1534,
+    "faux_positifs": 68499,
+    "faux_negatifs": 145,
+    "vrais_negatifs": 44835
+  },
+  "log + seuil validation": {
+    "precision": 0.3519,
+    "rappel": 0.8654,
+    "f1": 0.5003,
+    "taux_faux_positifs": 0.0236,
+    "roc_auc": 0.9424,
+    "pr_auc": 0.7459,
+    "vrais_positifs": 1453,
+    "faux_positifs": 2676,
+    "faux_negatifs": 226,
+    "vrais_negatifs": 110658,
+    "seuil": 0.5239,
+    "f1_sur_validation": 0.8249
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "Loghub (29 evenements)": {
+    "precision": 0.3644,
+    "rappel": 0.9136,
+    "f1": 0.521,
+    "taux_faux_positifs": 0.0236,
+    "roc_auc": 0.9425,
+    "pr_auc": 0.7655,
+    "vrais_positifs": 1534,
+    "faux_positifs": 2676,
+    "faux_negatifs": 145,
+    "vrais_negatifs": 110658,
+    "n_features": 29,
+    "profils_distincts": 589,
+    "taux_anomalies_test": 0.0146
+  },
+  "Drain3 : templates": {
+    "precision": 0.3642,
+    "rappel": 0.913,
+    "f1": 0.5207,
+    "taux_faux_positifs": 0.0236,
+    "roc_auc": 0.9427,
+    "pr_auc": 0.7594,
+    "vrais_positifs": 1533,
+    "faux_positifs": 2676,
+    "faux_negatifs": 146,
+    "vrais_negatifs": 110658,
+    "n_features": 45,
+    "profils_distincts": 597,
+    "taux_anomalies_test": 0.0146
+  },
+  "Drain3 : templates + indicateurs": {
+    "precision": 0.3517,
+    "rappel": 0.8648,
+    "f1": 0.5001,
+    "taux_faux_positifs": 0.0236,
+    "roc_auc": 0.9425,
+    "pr_auc": 0.6972,
+    "vrais_positifs": 1452,
+    "faux_positifs": 2676,
+    "faux_negatifs": 227,
+    "vrais_negatifs": 110658,
+    "n_features": 48,
+    "profils_distincts": 597,
+    "taux_anomalies_test": 0.0146
+  },
+  "Drain3 : indicateurs seuls": {
+    "precision": 0.3848,
+    "rappel": 0.947,
+    "f1": 0.5472,
+    "taux_faux_positifs": 0.0224,
+    "roc_auc": 0.9659,
+    "pr_auc": 0.8897,
+    "vrais_positifs": 1590,
+    "faux_positifs": 2542,
+    "faux_negatifs": 89,
+    "vrais_negatifs": 110792,
+    "n_features": 3,
+    "profils_distincts": 281,
+    "taux_anomalies_test": 0.0146
+  }
+}
