@@ -1,10 +1,12 @@
 """
-Détection d'anomalies en continu - partie 3 : sessions d'inactivité par bloc et jugement par le modèle E10.
+Détection d'anomalies en continu - pipeline complet :
+Kafka -> découpage + Drain3 -> Elasticsearch (lignes)
+      -> sessions d'inactivité par bloc + modèle E10 -> Elasticsearch + Parquet (jugements)
 
 Lancement (depuis le PC, dans Git Bash) :
 MSYS_NO_PATHCONV=1 docker exec -it spark-master spark-submit \
   --master spark://spark-master:7077 \
-  --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3 \
+  --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.3,org.elasticsearch:elasticsearch-spark-30_2.12:8.13.4 \
   /app/src/streaming/stream_detection.py
 """
 import sys
@@ -22,11 +24,21 @@ from pyspark.sql.types import (BooleanType, DoubleType, IntegerType, LongType,
 SERVEUR_KAFKA = "kafka:29092"
 TOPIC = "logs-hdfs"
 ETAT_DRAIN = "/app/models/drain3_state.bin"
-MODELE = "/app/models/iforest_sessions_5min.joblib"   # modèle + seuil + features (étape 50)
-RETENTION_S = 24 * 3600        # on oublie un bloc 24 h après sa dernière ligne
-# Nouveau dossier à chaque lancement : le test repart du début du topic.
-# En production, on garderait un chemin fixe pour reprendre là où on s'était arrêté après une panne.
-CHECKPOINT = f"/app/checkpoints/sessions-{int(time.time())}"
+MODELE = "/app/models/iforest_sessions_5min.joblib"
+RETENTION_S = 24 * 3600
+LANCEMENT = int(time.time())
+CHECKPOINT_JUGEMENTS = f"/app/checkpoints/jugements-{LANCEMENT}"
+CHECKPOINT_LOGS = f"/app/checkpoints/logs-{LANCEMENT}"
+SORTIE_JUGEMENTS = "/app/results/streaming/jugements"
+
+# Connexion à Elasticsearch (réseau Docker interne)
+OPTIONS_ES = {
+    "es.nodes": "elasticsearch",
+    "es.port": "9200",
+    "es.nodes.wan.only": "true",        # pas de découverte d'autres nœuds : on passe par cette adresse
+    "es.mapping.id": "doc_id",          # identifiant du document -> réécriture idempotente
+    "es.mapping.exclude": "doc_id",     # l'identifiant n'est pas stocké comme un champ
+}
 
 ENTETE = r"^(\d{6}) (\d{6}) (\d+) (\w+) ([^:]+): (.*)$"
 BLOC = r"(blk_-?\d+)"
@@ -40,7 +52,15 @@ spark = (
 spark.sparkContext.setLogLevel("WARN")
 
 
-# ---------------------------------------------------------------- Drain3 (partie 2b, servira pour Kibana)
+def ecrire_es(df, index):
+    """Écrit un DataFrame (déjà muni d'une colonne doc_id) dans un index Elasticsearch."""
+    (df.write.format("org.elasticsearch.spark.sql")
+       .options(**OPTIONS_ES)
+       .mode("append")
+       .save(index))
+
+
+# ---------------------------------------------------------------- Drain3
 def ajouter_template(iterateur):
     """Exécutée sur le worker : reconnaît le template Drain3 de chaque ligne, sans modifier le modèle."""
     from drain3 import TemplateMiner
@@ -64,7 +84,7 @@ def ajouter_template(iterateur):
         yield paquet
 
 
-# ---------------------------------------------------------------- Sessions par bloc (partie 3)
+# ---------------------------------------------------------------- Sessions par bloc
 CHAMPS_ETAT = ["debut_bloc", "derniere", "n_lignes", "n_warn", "n_alertes",
                "n_sessions", "session_ouverte", "deja_signale"]
 SCHEMA_ETAT = StructType([StructField(c, LongType()) for c in CHAMPS_ETAT])
@@ -86,7 +106,7 @@ def charger_modele():
     if not hasattr(cache, "paquet"):
         import joblib
         paquet = joblib.load(MODELE)
-        paquet["modele"].n_jobs = 1      # pas de parallélisme interne : on score une session à la fois
+        paquet["modele"].n_jobs = 1
         cache.paquet = paquet
     return cache.paquet
 
@@ -98,7 +118,7 @@ def juger(bloc, e, paquet, sorties):
     anomalie = score >= paquet["seuil"]
     sorties.append({
         "bloc": bloc, "session": int(e["n_sessions"]), "debut_bloc": int(e["debut_bloc"]),
-        "decision": int(e["derniere"] + paquet["delai_s"]),   # comme E10 : X après la dernière ligne
+        "decision": int(e["derniere"] + paquet["delai_s"]),
         "n_lignes": int(e["n_lignes"]), "n_warn": int(e["n_warn"]), "n_alertes": int(e["n_alertes"]),
         "score": score, "anomalie": bool(anomalie),
         "premiere_alerte": bool(anomalie and not e["deja_signale"]),
@@ -117,33 +137,30 @@ def suivre_bloc(cle, paquets, etat):
 
     if etat.hasTimedOut:
         if e["session_ouverte"]:
-            # 5 min de silence (en temps des logs) : on juge la session qui vient de se fermer
             juger(bloc, e, paquet, sorties)
             e["session_ouverte"] = 0
             etat.update(tuple(int(e[c]) for c in CHAMPS_ETAT))
             etat.setTimeoutTimestamp((e["derniere"] + RETENTION_S) * 1000)
         else:
-            etat.remove()                      # 24 h sans nouvelle ligne : on oublie le bloc
+            etat.remove()
     else:
         lignes = pd.concat(list(paquets)).sort_values("ts")
         for ts, w, a in zip(lignes["ts"], lignes["est_warn"], lignes["est_alerte"]):
             ts = int(ts)
-            if e is None:                      # premier signe de vie du bloc
+            if e is None:
                 e = dict.fromkeys(CHAMPS_ETAT, 0)
                 e["debut_bloc"] = e["derniere"] = ts
             elif e["session_ouverte"] and ts - e["derniere"] > delai:
-                # trou de plus de 5 min DANS le batch : la session précédente est terminée
                 juger(bloc, e, paquet, sorties)
                 e["session_ouverte"] = 0
             if not e["session_ouverte"]:
                 e["n_sessions"] += 1
                 e["session_ouverte"] = 1
-            e["n_lignes"] += 1                 # CUMUL depuis le début du bloc (comme E10)
+            e["n_lignes"] += 1
             e["n_warn"] += int(w)
             e["n_alertes"] += int(a)
             e["derniere"] = max(e["derniere"], ts)
         etat.update(tuple(int(e[c]) for c in CHAMPS_ETAT))
-        # Échéance = dernière ligne + 5 min (jamais avant le watermark actuel, sinon Spark refuse)
         echeance = max((e["derniere"] + delai) * 1000, etat.getCurrentWatermarkMs() + 1000)
         etat.setTimeoutTimestamp(echeance)
 
@@ -157,14 +174,19 @@ brut = (
     .option("kafka.bootstrap.servers", SERVEUR_KAFKA)
     .option("subscribe", TOPIC)
     .option("startingOffsets", "earliest")
-    .option("maxOffsetsPerTrigger", 20000)    # 300 000 lignes en 15 micro-batchs environ
+    .option("maxOffsetsPerTrigger", 20000)
     .load()
 )
 
-lignes = brut.select(F.regexp_replace(F.col("value").cast("string"), r"\s+$", "").alias("ligne"))
+# partition + offset : la position unique de chaque message dans Kafka -> identifiant des lignes
+lignes = brut.select(
+    F.regexp_replace(F.col("value").cast("string"), r"\s+$", "").alias("ligne"),
+    "partition", "offset",
+)
 
 structure = (
     lignes.select(
+        "partition", "offset",
         F.to_timestamp(
             F.concat(F.regexp_extract("ligne", ENTETE, 1), F.regexp_extract("ligne", ENTETE, 2)),
             "yyMMddHHmmss",
@@ -179,15 +201,15 @@ structure = (
     .withColumn("est_alerte", F.col("contenu").rlike(ALERTE).cast("int"))
 )
 
-# Flux par ligne enrichi de Drain3 : on l'enverra vers Elasticsearch à l'étape Kibana
+# Flux 1 : les lignes enrichies de Drain3
 schema_enrichi = StructType(structure.schema.fields + [StructField("template_id", IntegerType())])
 enrichi = structure.mapInPandas(ajouter_template, schema=schema_enrichi)
 
-# Flux des jugements par bloc
+# Flux 2 : les jugements par bloc
 jugements = (
     structure.select("bloc", "t_evenement", F.col("t_evenement").cast("long").alias("ts"),
                      "est_warn", "est_alerte")
-    .withWatermark("t_evenement", "1 minute")       # tolérance de 1 min pour les lignes en retard
+    .withWatermark("t_evenement", "1 minute")
     .groupBy("bloc")
     .applyInPandasWithState(suivre_bloc, outputStructType=SCHEMA_SORTIE, stateStructType=SCHEMA_ETAT,
                             outputMode="append", timeoutConf=GroupStateTimeout.EventTimeTimeout)
@@ -196,27 +218,35 @@ jugements = (
 )
 
 
-SORTIE_JUGEMENTS = "/app/results/streaming/jugements"
-
-
-def afficher(df, id_batch):
-    """Enregistre les jugements du micro-batch (pour E11) et affiche un résumé."""
-    df.persist()
-    df.withColumn("id_batch", F.lit(id_batch)).write.mode("append").parquet(SORTIE_JUGEMENTS)
+def ecrire_jugements(df, id_batch):
+    """Jugements du micro-batch -> Parquet (E11) + Elasticsearch, puis résumé à l'écran."""
+    df = df.withColumn("id_batch", F.lit(id_batch)).persist()
+    df.write.mode("append").parquet(SORTIE_JUGEMENTS)
+    ecrire_es(df.withColumn("doc_id", F.concat_ws("-", "bloc", F.col("session").cast("string"))),
+              "hdfs-jugements")
     n, n_anom = df.count(), df.filter("anomalie").count()
-    n_nouv = df.filter("premiere_alerte").count()
-    print(f"\n=== Batch {id_batch} : {n} jugements, {n_anom} anomalies dont {n_nouv} nouveaux blocs signalés")
-    if n_anom:
-        (df.filter("anomalie").orderBy("decision")
-           .select("bloc", "session", "decision", "n_lignes", "n_warn", "n_alertes", "score")
-           .show(5, truncate=False))
+    print(f"=== Jugements, batch {id_batch} : {n} jugements, {n_anom} anomalies")
     df.unpersist()
 
 
-requete = (
-    jugements.writeStream.foreachBatch(afficher)
-    .option("checkpointLocation", CHECKPOINT)
+def ecrire_logs(df, id_batch):
+    """Lignes enrichies du micro-batch -> Elasticsearch."""
+    df = df.withColumn("doc_id", F.concat_ws("-", F.col("partition").cast("string"),
+                                             F.col("offset").cast("string")))
+    ecrire_es(df.drop("partition", "offset"), "hdfs-logs")
+    print(f"--- Lignes, batch {id_batch} : envoyées à Elasticsearch")
+
+
+requete_jugements = (
+    jugements.writeStream.foreachBatch(ecrire_jugements)
+    .option("checkpointLocation", CHECKPOINT_JUGEMENTS)
     .trigger(processingTime="10 seconds")
     .start()
 )
-requete.awaitTermination()
+requete_logs = (
+    enrichi.writeStream.foreachBatch(ecrire_logs)
+    .option("checkpointLocation", CHECKPOINT_LOGS)
+    .trigger(processingTime="10 seconds")
+    .start()
+)
+spark.streams.awaitAnyTermination()     # tourne tant que les deux flux tournent
