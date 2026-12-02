@@ -1,0 +1,22 @@
+{
+  "seuil": 0.5784753272162336,
+  "features": [
+    "n_lignes",
+    "n_warn",
+    "n_alertes"
+  ],
+  "delai_s": 300,
+  "sklearn": "1.5.2",
+  "test": {
+    "precision": 0.9833,
+    "rappel": 0.844,
+    "f1": 0.9083,
+    "taux_faux_positifs": 0.0002,
+    "roc_auc": 0.9994,
+    "pr_auc": 0.9517,
+    "vrais_positifs": 1417,
+    "faux_positifs": 24,
+    "faux_negatifs": 262,
+    "vrais_negatifs": 113310
+  }
+}
