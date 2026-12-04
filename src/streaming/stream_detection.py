@@ -90,13 +90,14 @@ CHAMPS_ETAT = ["debut_bloc", "derniere", "n_lignes", "n_warn", "n_alertes",
 SCHEMA_ETAT = StructType([StructField(c, LongType()) for c in CHAMPS_ETAT])
 
 COLONNES_SORTIE = ["bloc", "session", "debut_bloc", "decision", "n_lignes", "n_warn",
-                   "n_alertes", "score", "anomalie", "premiere_alerte"]
+                                      "n_alertes", "score", "anomalie", "premiere_alerte", "criticite"]
 SCHEMA_SORTIE = StructType([
     StructField("bloc", StringType()), StructField("session", IntegerType()),
     StructField("debut_bloc", LongType()), StructField("decision", LongType()),
     StructField("n_lignes", LongType()), StructField("n_warn", LongType()),
     StructField("n_alertes", LongType()), StructField("score", DoubleType()),
     StructField("anomalie", BooleanType()), StructField("premiere_alerte", BooleanType()),
+    StructField("criticite", StringType()),
 ])
 
 
@@ -116,12 +117,16 @@ def juger(bloc, e, paquet, sorties):
     x = np.array([[e[f] for f in paquet["features"]]], dtype=float)
     score = float(-paquet["modele"].score_samples(x)[0])
     anomalie = score >= paquet["seuil"]
+    # E12 : avec WARN ou exception, précision 1,000 ; sans, 0,962. Le score n'entre pas en compte.
+    signal_erreur = e["n_warn"] > 0 or e["n_alertes"] > 0
+    criticite = ("CRITIQUE" if signal_erreur else "A_SURVEILLER") if anomalie else "NORMAL"
     sorties.append({
         "bloc": bloc, "session": int(e["n_sessions"]), "debut_bloc": int(e["debut_bloc"]),
         "decision": int(e["derniere"] + paquet["delai_s"]),
         "n_lignes": int(e["n_lignes"]), "n_warn": int(e["n_warn"]), "n_alertes": int(e["n_alertes"]),
         "score": score, "anomalie": bool(anomalie),
         "premiere_alerte": bool(anomalie and not e["deja_signale"]),
+        "criticite": criticite,
     })
     if anomalie:
         e["deja_signale"] = 1

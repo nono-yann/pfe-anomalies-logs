@@ -18,7 +18,7 @@ creer_index hdfs-jugements '{"mappings": {"properties": {
   "debut_bloc": {"type": "date"}, "decision": {"type": "date"},
   "n_lignes": {"type": "long"}, "n_warn": {"type": "long"}, "n_alertes": {"type": "long"},
   "score": {"type": "double"}, "anomalie": {"type": "boolean"},
-  "premiere_alerte": {"type": "boolean"}, "id_batch": {"type": "long"}}}}'
+  "premiere_alerte": {"type": "boolean"}, "criticite": {"type": "keyword"}, "id_batch": {"type": "long"}}}}'
 
 creer_index hdfs-logs '{"mappings": {"properties": {
   "t_evenement": {"type": "date"}, "niveau": {"type": "keyword"}, "composant": {"type": "keyword"},
