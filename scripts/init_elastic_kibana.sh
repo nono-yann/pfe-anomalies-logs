@@ -36,3 +36,9 @@ creer_vue() {     # $1 = index (sert aussi d'identifiant), $2 = nom affiché, $3
 }
 creer_vue hdfs-jugements "Jugements HDFS" decision
 creer_vue hdfs-logs "Logs HDFS" t_evenement
+
+# Tableau de bord (exporté depuis Kibana, remplacé s'il existe déjà)
+RACINE="$(cd "$(dirname "$0")/.." && pwd)"
+curl -s -X POST "$KB/api/saved_objects/_import?overwrite=true" -H "kbn-xsrf: true" \
+  --form file=@"$RACINE/kibana/tableau_de_bord.ndjson" > /dev/null \
+  && echo "Tableau de bord : Détection d'anomalies HDFS"
