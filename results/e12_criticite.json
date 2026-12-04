@@ -1,0 +1,40 @@
+{
+  "signal_erreur": {
+    "False": {
+      "blocs": 633,
+      "precision": 0.9621
+    },
+    "True": {
+      "blocs": 808,
+      "precision": 1.0
+    }
+  },
+  "score_haut": {
+    "False": {
+      "blocs": 1311,
+      "precision": 0.9855
+    },
+    "True": {
+      "blocs": 130,
+      "precision": 0.9615
+    }
+  },
+  "signal_erreur + score_haut": {
+    "(False, False)": {
+      "blocs": 556,
+      "precision": 0.9658
+    },
+    "(False, True)": {
+      "blocs": 77,
+      "precision": 0.9351
+    },
+    "(True, False)": {
+      "blocs": 755,
+      "precision": 1.0
+    },
+    "(True, True)": {
+      "blocs": 53,
+      "precision": 1.0
+    }
+  }
+}

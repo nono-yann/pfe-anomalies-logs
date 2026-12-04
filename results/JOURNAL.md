@@ -255,6 +255,30 @@ Le profil « 2 lignes » tombe exactement sur le seuil (0,57848) : sa détection
 Un mot inquiétant ne suffit pas : le template 35 (« Got exception while serving », 356 207 lignes) est une
 opération de lecture courante, présente dans des blocs normaux.
 
+## E12 - Criticité des alertes (04/12/2026)
+
+- **Script** : `src/detection/criticite_e12.py` - **Résultats** : `results/e12_criticite.json`
+- **Protocole** : période de TEST de E10 (20 % des blocs les plus récents), modèle exporté (sessions de 5 min,
+  seuil 0,5785). Pour chaque bloc signalé, on prend son PREMIER jugement anormal (celui qui déclenche l'alerte en
+  streaming) et on mesure la part de vraies anomalies selon la présence d'un signal d'erreur (n_warn > 0 ou
+  n_alertes > 0) et selon le niveau du score (seuil 0,65).
+- 1 441 blocs signalés, précision globale 0,983 (identique à E10).
+
+| Signal d'erreur | Score ≥ 0,65 | Blocs | Précision |
+|---|---|---|---|
+| non | non | 556 | 0,966 |
+| non | oui | 77 | 0,935 |
+| oui | non | 755 | 1,000 |
+| oui | oui | 53 | 1,000 |
+| **oui (total)** | | **808** | **1,000** |
+| **non (total)** | | **633** | **0,962** |
+
+**Lecture** : les 24 fausses alertes du test sont TOUTES sans signal d'erreur ; les 808 alertes accompagnées d'un WARN
+ou d'une exception sont toutes justes. À l'inverse, un score élevé ne rend pas l'alerte plus fiable (0,962 contre
+0,986) : les scores les plus hauts désignent souvent des blocs rares mais sains (fichiers très lus, comme job.xml).
+**Décision (US18)** : CRITIQUE = bloc signalé avec signal d'erreur ; À SURVEILLER = bloc signalé sans signal
+d'erreur ; NORMAL sinon. Le score n'est pas utilisé pour la criticité.
+
 ---
 
 ## Précautions pour le rapport
