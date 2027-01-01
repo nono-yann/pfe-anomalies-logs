@@ -279,6 +279,20 @@ ou d'une exception sont toutes justes. À l'inverse, un score élevé ne rend pa
 **Décision (US18)** : CRITIQUE = bloc signalé avec signal d'erreur ; À SURVEILLER = bloc signalé sans signal
 d'erreur ; NORMAL sinon. Le score n'est pas utilisé pour la criticité.
 
+
+## E13 - Alertes automatiques en flux réel (01/01/2027)
+
+- **Code** : `src/streaming/stream_detection.py` (colonne `notifier`, état `niveau_max`, écriture dans le topic
+  `alertes-hdfs`), `src/alerting/notificateur.py` (consommateur Kafka, console + `results/alertes.jsonl`, webhook facultatif).
+- **Règle (US19)** : une alerte n'est envoyée que si le niveau d'un bloc MONTE (NORMAL -> À SURVEILLER -> CRITIQUE) ;
+  jamais deux fois au même niveau, pour limiter la fatigue d'alerte.
+- **Protocole** : Spark et le notificateur lancés d'abord, puis envoi des 300 000 lignes dans `logs-hdfs` pendant que
+  le flux tourne (les messages du 2 décembre avaient été effacés par la rétention de Kafka, 7 jours par défaut).
+- **Résultat** : 362 alertes reçues en direct (176 CRITIQUE, 186 À SURVEILLER) pour 363 jugements en anomalie : le bloc
+  jugé deux fois CRITIQUE n'a été notifié qu'une fois. Comptes identiques au tableau de bord Kibana.
+- **Lecture** : la chaîne complète fonctionne, du log brut à l'opérateur. Kafka sert de tampon de transit et non de
+  stockage : la démonstration doit toujours commencer par l'envoi des logs.
+
 ---
 
 ## Précautions pour le rapport
