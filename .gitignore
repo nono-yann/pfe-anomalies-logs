@@ -53,3 +53,4 @@ checkpoints/
 Thumbs.dbcheckpoints/
 results/streaming/
 results/streaming/
+results/alertes.jsonl

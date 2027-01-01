@@ -86,18 +86,18 @@ def ajouter_template(iterateur):
 
 # ---------------------------------------------------------------- Sessions par bloc
 CHAMPS_ETAT = ["debut_bloc", "derniere", "n_lignes", "n_warn", "n_alertes",
-               "n_sessions", "session_ouverte", "deja_signale"]
+               "n_sessions", "session_ouverte", "deja_signale", "niveau_max"]
 SCHEMA_ETAT = StructType([StructField(c, LongType()) for c in CHAMPS_ETAT])
 
 COLONNES_SORTIE = ["bloc", "session", "debut_bloc", "decision", "n_lignes", "n_warn",
-                                      "n_alertes", "score", "anomalie", "premiere_alerte", "criticite"]
+                                      "n_alertes", "score", "anomalie", "premiere_alerte", "criticite", "notifier"]
 SCHEMA_SORTIE = StructType([
     StructField("bloc", StringType()), StructField("session", IntegerType()),
     StructField("debut_bloc", LongType()), StructField("decision", LongType()),
     StructField("n_lignes", LongType()), StructField("n_warn", LongType()),
     StructField("n_alertes", LongType()), StructField("score", DoubleType()),
     StructField("anomalie", BooleanType()), StructField("premiere_alerte", BooleanType()),
-    StructField("criticite", StringType()),
+    StructField("criticite", StringType()), StructField("notifier", BooleanType()),
 ])
 
 
@@ -112,6 +112,9 @@ def charger_modele():
     return cache.paquet
 
 
+NIVEAUX = {"NORMAL": 0, "A_SURVEILLER": 1, "CRITIQUE": 2}
+
+
 def juger(bloc, e, paquet, sorties):
     """Applique le modèle E10 aux cumuls du bloc et ajoute un jugement à la sortie."""
     x = np.array([[e[f] for f in paquet["features"]]], dtype=float)
@@ -120,16 +123,20 @@ def juger(bloc, e, paquet, sorties):
     # E12 : avec WARN ou exception, précision 1,000 ; sans, 0,962. Le score n'entre pas en compte.
     signal_erreur = e["n_warn"] > 0 or e["n_alertes"] > 0
     criticite = ("CRITIQUE" if signal_erreur else "A_SURVEILLER") if anomalie else "NORMAL"
+    # US19 : on ne notifie que si le niveau du bloc MONTE (jamais deux fois au même niveau)
+    niveau = NIVEAUX[criticite]
+    notifier = niveau > e["niveau_max"]
     sorties.append({
         "bloc": bloc, "session": int(e["n_sessions"]), "debut_bloc": int(e["debut_bloc"]),
         "decision": int(e["derniere"] + paquet["delai_s"]),
         "n_lignes": int(e["n_lignes"]), "n_warn": int(e["n_warn"]), "n_alertes": int(e["n_alertes"]),
         "score": score, "anomalie": bool(anomalie),
         "premiere_alerte": bool(anomalie and not e["deja_signale"]),
-        "criticite": criticite,
+        "criticite": criticite, "notifier": bool(notifier),
     })
     if anomalie:
         e["deja_signale"] = 1
+    e["niveau_max"] = max(e["niveau_max"], niveau)
 
 
 def suivre_bloc(cle, paquets, etat):
@@ -229,6 +236,15 @@ def ecrire_jugements(df, id_batch):
     df.write.mode("append").parquet(SORTIE_JUGEMENTS)
     ecrire_es(df.withColumn("doc_id", F.concat_ws("-", "bloc", F.col("session").cast("string"))),
               "hdfs-jugements")
+    # US19 : les alertes dont le niveau monte partent dans le topic alertes-hdfs (clé = bloc)
+    (df.filter("notifier")
+       .select(F.col("bloc").alias("key"),
+               F.to_json(F.struct("bloc", "criticite", "session", "decision", "n_lignes",
+                                  "n_warn", "n_alertes", "score")).alias("value"))
+       .write.format("kafka")
+       .option("kafka.bootstrap.servers", SERVEUR_KAFKA)
+       .option("topic", "alertes-hdfs")
+       .save())
     n, n_anom = df.count(), df.filter("anomalie").count()
     print(f"=== Jugements, batch {id_batch} : {n} jugements, {n_anom} anomalies")
     df.unpersist()
